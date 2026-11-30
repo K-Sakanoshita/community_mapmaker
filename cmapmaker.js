@@ -6,6 +6,7 @@ var Conf = {}; // Config Praams
 const LANG = window.APP_LANGUAGE || ((window.navigator.languages?.[0] || window.navigator.language || window.navigator.userLanguage || window.navigator.browserLanguage || "en").toLowerCase().startsWith("ja") ? "ja" : "en");
 const MAP_TITLE_DISPLAY_DELAY_MS = 500;
 const MAP_MOVE_SETTLE_DELAY_MS = 300;
+const PLAYBACK_SPEEDS = [1, 2, 4, 8, 0.5];
 async function retryInitialDataLoad(load, label, isCurrent = () => true) {
     const delays = [500, 1500];
     for (let attempt = 0; ; attempt++) {
@@ -118,6 +119,7 @@ class CMapMaker extends IndoorControl {
         this.mapTitleRequestId = 0;
         this.activityRequestId = 0;
         this.lastActivityBbox = null;
+        this.playbackSpeed = 1;
     }
 
     loadDetailLibraries() {
@@ -374,7 +376,7 @@ class CMapMaker extends IndoorControl {
         }
     }
 
-    init() {        // initialize
+    init(onConfigReady) {        // initialize
         console.log("Welcome to Community Map Maker.");
         console.log("initialize: Start.");
         window.setStartupStatus?.(window.startupText("config"));
@@ -406,14 +408,14 @@ class CMapMaker extends IndoorControl {
         const fetchUrls = FILES.map(url => fetchText(window.withAppAssetVersion(url)));
         const setUrlParams = function () {  // URLから引数を取得して返す関数
             let keyValue = {};
-            let search = location.search.replace(/[?&]fbclid.*/, "").replace(/%2F/g, "/").slice(1); // facebook対策
+            let search = location.search.replace(/[?&]fbclid.*/, "").replace(/%2F/gi, "/").slice(1); // facebook対策
             search = search.slice(-1) == "/" ? search.slice(0, -1) : search; // facebook対策(/が挿入される)
             let params = search.split("&"); // -= -> / and split param
             history.replaceState("", "", location.pathname + "?" + search + location.hash); // fixURL
             for (const param of params) {
-                let delimiter = param.includes("=") ? "=" : "/";
-                let keyv = param.split(delimiter);
-                keyValue[keyv[0]] = keyv[1];
+                const separator = param.indexOf(param.includes("=") ? "=" : "/");
+                if (separator < 0) continue;
+                keyValue[param.slice(0, separator)] = param.slice(separator + 1);
             }
             return keyValue;
         }
@@ -437,6 +439,7 @@ class CMapMaker extends IndoorControl {
                 }
                 const ovanswer = await overPassCont.setOsmJson(json);
                 poiCont.addGeojson(ovanswer, { source: "static" });
+                if (Conf.activity?.chronology) poiCont.addStaticOsmAliases(json.chronology_osm_aliases);
             }
             poiCont.setActlnglat();
             console.log("cMapMaker: Static load done.");
@@ -484,7 +487,9 @@ class CMapMaker extends IndoorControl {
             .then(async (texts) => {
                 let basehtml = texts[0]; // Get Menu HTML
                 for (let i = 1; i <= 7; i++) {
-                    Conf = Object.assign(Conf, JSON5.parse(texts[i]));
+                    const config = JSON5.parse(texts[i]);
+                    if (i === 1) onConfigReady?.(config);
+                    Conf = Object.assign(Conf, config);
                 }
                 this.prepareConfig();
                 Conf.osm = Object.assign(Conf.osm, JSON5.parse(texts[8]).osm);
@@ -550,12 +555,14 @@ class CMapMaker extends IndoorControl {
                     newsTicker.init(Conf.news, mapLibre, Conf.tile);
                     cMapMaker.initIndoorControl(UrlParams.level);
                     winCont.playback(Conf.listTable.playback.view); // playback control view:true/false
+                    if (Conf.listTable.playback.view) cMapMaker.initPlaybackControls();
                     winCont.download(Conf.listTable.download); // download view:true/false
                     cMapMaker.changeMode("list");
                     cMapMaker.showMapTitleWhenReady(mapLibre.selectStyle);
                     const mergedMenu = [...Conf.menu.main, ...Conf.menu.mainSystem];
                     winCont.menu_make(mergedMenu, "main_menu");
-                    if (Conf.areaSearch.use === true || Conf.etc.localSave) {
+                    if (Conf.areaSearch.use === true || (Conf.etc.localSave
+                        && (Conf.etc.showVisited !== false || Conf.etc.showFavorite !== false))) {
                         document.getElementById("main_menu").insertAdjacentHTML("afterbegin", `
                             <button class="dropdown-item d-flex align-items-center gap-2" type="button"
                                 id="poiFilterButton" onclick="poiFilterController.open('search')"
@@ -584,9 +591,13 @@ class CMapMaker extends IndoorControl {
                             if (key) element.setAttribute(attribute, glot.get(key));
                         }
                     });
+                    document.getElementById("poiFilterVisitOptions")?.classList.toggle("d-none", Conf.etc.showVisited === false);
                     areaSearchController.init();
                     const listModes = document.querySelector(".place-list-mode");
                     if (listModes) listModes.hidden = !Conf.etc.localSave;
+                    if (Conf.etc.showFavorite === false) {
+                        document.querySelector('#listDisplayMode option[value="favorite"]')?.remove();
+                    }
                     listActions.init(Conf.listActions ?? Conf.system?.listActions);
                     list_keyword.setAttribute("placeholder", glot.get("searchKeyword"));
                     listTitle.innerHTML = glot.get("listTitle");
@@ -626,7 +637,10 @@ class CMapMaker extends IndoorControl {
                     });
                     // 外部のActivityデータも地図が操作可能になってから取得する。
                     const activityDataPromise = cMapMaker.usesActivityBbox()
-                        ? null : applicationReady.then(() => gSheet.get(Conf.activity.url));
+                        ? null : applicationReady.then(() => gSheet.get(Conf.activity.url, {
+                            responseWrapper: Conf.activity.responseWrapper,
+                            throwOnError: Boolean(Conf.activity.responseWrapper)
+                        }));
                     let initialLoadStarted = false;
                     const init_close = function () {
                         if (initialLoadStarted) return;
@@ -639,13 +653,13 @@ class CMapMaker extends IndoorControl {
                                     mapLibre.addCountryFlagsImage(poiCont.getAllOSMCountryCode())
                                     winCont.resizeWindow()
                                     if (UrlParams.node || UrlParams.way || UrlParams.relation) {
-                                        let keyv = Object.entries(UrlParams).find(([key, value]) => value !== undefined)
+                                        let keyv = Object.entries(UrlParams).find(([key]) => ["node", "way", "relation"].includes(key))
                                         let param = keyv[0] + "/" + keyv[1]
                                         let subparam = param.split(".") // split child elements(.)
                                         let osmdata = poiCont.get_osmid(subparam[0])
                                         let geojson = osmdata !== undefined ? osmdata.geojson : undefined
                                         if (osmdata !== undefined) {
-                                            cMapMaker.viewDetail(subparam[0], subparam[1])
+                                            return cMapMaker.viewDetail(subparam[0], subparam[1])
                                                 .then(() => {
                                                     geoCont.flashPolygon(geojson)
                                                     geoCont.writePoiCircle(geojson)
@@ -658,6 +672,8 @@ class CMapMaker extends IndoorControl {
                                         } else {
                                             console.warn("cMapMaker.init: No OSM data found for ID:", subparam[0]);
                                         }
+                                    } else if (Conf.activity.chronology && UrlParams.activity && cMapMaker.usesActivityBbox()) {
+                                        return poiCont.select(UrlParams.activity, true);
                                     }
                                 }).catch((error) => {
                                     console.error("cMapMaker.init: Initial view load failed.", error);
@@ -725,11 +741,17 @@ class CMapMaker extends IndoorControl {
 
                         poiCont.setActlnglat();
                         await cMapMaker.updateView(initialCategory);
-                        if (cMapMaker.openOSMid) await cMapMaker.viewDetail(cMapMaker.openOSMid);
+                        if (Conf.activity.chronology && UrlParams.activity && !cMapMaker.detail) {
+                            await poiCont.select(UrlParams.activity, true);
+                        } else if (cMapMaker.openOSMid) {
+                            const selected = /\.(libc\/\d+)(?:&|$)/.exec(location.search);
+                            await cMapMaker.viewDetail(cMapMaker.openOSMid, selected?.[1]);
+                        }
                         if (!Conf.static.use) mapLibre.addCountryFlagsImage(poiCont.getAllOSMCountryCode());
                         console.log("initialize: Deferred activity data loaded.");
                     }).catch((error) => {
                         console.error("cMapMaker.init: Deferred activity data load failed.", error);
+                        if (Conf.activity.chronology) winCont.showMessage(glot.get("chronologyLoadFailed"));
                     });
                 }).catch((e) => {
                     console.error("cMapMaker.init: MapLibre init failed", e);
@@ -823,7 +845,7 @@ class CMapMaker extends IndoorControl {
         geoCont.writePoiCircle();
         areaSearchController.renderDisplayStatus();
         this.changeMode("list");
-        winCont.setSidebar("list", date ? 0.65 : 0.35);
+        winCont.setSidebar("list", date ? 0.65 : winCont.getSidebarDefaultHeightRatio());
     }
 
     // about Map
@@ -1145,6 +1167,7 @@ class CMapMaker extends IndoorControl {
         console.info(allActivities ? "Activity request (all registrations):"
             : viewportBbox === null ? "Activity BBOX request (full-world fallback):"
                 : "Activity BBOX request (viewport):", url.href);
+        if (Conf.activity?.chronology) winCont.spinner(true, requestId);
         try {
             const load = () => gSheet.get(url.href, { throwOnError: true });
             const activities = this.lastActivityBbox === null
@@ -1174,7 +1197,12 @@ class CMapMaker extends IndoorControl {
             return true;
         } catch (error) {
             console.warn("cMapMaker: Activity BBOX load failed", error);
+            if (Conf.activity?.chronology && requestId === this.activityRequestId && this.lastActivityBbox === null) {
+                winCont.showMessage(glot.get("chronologyLoadFailed"));
+            }
             return false;
+        } finally {
+            if (Conf.activity?.chronology) winCont.spinner(false, requestId);
         }
     }
 
@@ -1259,7 +1287,10 @@ class CMapMaker extends IndoorControl {
                 if (this.usesActivityBbox()) {
                     if (!await this.loadActivitiesForView(true)) throw new Error("Activity reload failed");
                 } else {
-                    const activities = await gSheet.get(Conf.activity.url);
+                    const activities = await gSheet.get(Conf.activity.url, {
+                        responseWrapper: Conf.activity.responseWrapper,
+                        throwOnError: Boolean(Conf.activity.responseWrapper)
+                    });
                     poiCont.setActdata(activities);
                     poiCont.setActlnglat();
                 }
@@ -1407,9 +1438,30 @@ class CMapMaker extends IndoorControl {
         if (camera) mapLibre.map.flyTo({ ...camera, essential: true });
     }
 
+    async viewUnmappedActivity(id) {
+        const activity = poiCont.get_actid(id);
+        if (!activity) return false;
+        if (this.playbackRows) this.playback();
+        this.clearPlaybackEntry();
+        await this.loadDetailLibraries();
+        await winCont.setSidebar("view");
+        this.openOSMid = "";
+        mapLibre.viewMiniMap(false);
+        geoCont.writePoiCircle();
+        winCont.menu_make(Conf.menu.modal.slice(0, 1), "btnMenu");
+        history.replaceState("", "", location.pathname + "?activity=" + encodeURIComponent(id) + location.hash);
+        const notice = `<p class="text-muted">${glot.get("chronologyNoLocation")}</p>`;
+        winCont.makeDetail({ title: glot.get("libc"), message: notice + modalActs.make([activity]), menu: true, timelineEntries: [activity] });
+        this.changeMode("map");
+        this.detail = true;
+        return true;
+    }
+
     // 詳細モーダル表示
     viewDetail(osmid, openid) {	// PopUpを表示(marker,openid=actlst.id)]
         console.log("viewDatail: Start");
+        if (this.playbackRows) this.playback();
+        if (Conf.listTable?.playback?.view) this.clearPlaybackEntry();
 
         return new Promise((resolve, reject) => {
             const makeFlag = (country) => {     // 旗アイコンを追加
@@ -1437,6 +1489,7 @@ class CMapMaker extends IndoorControl {
                     let osmobj = poiCont.get_osmid(osmid);
                     if (osmobj == undefined) { console.log("Error: No osmobj / ID: " + osmid); reject(); return }	// Error
 
+                    if (Conf.activity?.chronology) osmid = osmobj.geojson.id;
                     let tags = osmobj.geojson.properties;
                     let target = osmobj.targets[0];
                     tags["*"] = "*";
@@ -1489,7 +1542,8 @@ class CMapMaker extends IndoorControl {
                             ${wikimedia.makeWikipediaOverView(tags.wikipedia)}
                         </details>`;
                     }
-                    winCont.makeDetail({ "title": title, "message": message, "append": Conf.menu.activities, "menu": true, "openid": openid });
+                    winCont.makeDetail({ title, message, append: Conf.menu.activities, menu: true, openid,
+                        timelineEntries: actlists, poi: { id: osmid, lnglat: osmobj.lnglat } });
                     mapLibre.viewMiniMap(tags.country)
                     cMapMaker.changeMode("map")
                     this.detail = true
@@ -1541,6 +1595,7 @@ class CMapMaker extends IndoorControl {
             button.querySelector("i")?.classList.toggle("fa-solid", record[kind]);
             button.querySelector("i")?.classList.toggle("fa-regular", !record[kind]);
         }
+        winCont.syncPoiStatusMarker?.();
     }
 
     togglePoiStatus(id) {
@@ -1551,6 +1606,7 @@ class CMapMaker extends IndoorControl {
         button.querySelector("i").classList.toggle("fa-solid", pressed);
         button.querySelector("i").classList.toggle("fa-regular", !pressed);
         this.savePoiStatus(true);
+        winCont.syncPoiStatusMarker?.();
     }
 
     savePoiStatus(refreshMarkers = false) {
@@ -1558,9 +1614,12 @@ class CMapMaker extends IndoorControl {
         const visited = document.getElementById("visited");
         const favorite = document.getElementById("favorite");
         const memo = document.getElementById("visited-memo");
-        if (!visited || !favorite) return;
-        const memoValue = memo?.value ?? poiStatusCont.getRecord(visited.name).memo;
-        poiStatusCont.setValueByOSMID(visited.name, visited.getAttribute("aria-pressed") === "true", favorite.getAttribute("aria-pressed") === "true", memoValue);
+        const osmid = favorite?.name || visited?.name || memo?.name;
+        if (!osmid) return;
+        const record = poiStatusCont.getRecord(osmid);
+        const visitedValue = visited ? visited.getAttribute("aria-pressed") === "true" : record.visited;
+        const favoriteValue = favorite ? favorite.getAttribute("aria-pressed") === "true" : record.favorite;
+        poiStatusCont.setValueByOSMID(osmid, visitedValue, favoriteValue, memo?.value ?? record.memo);
         if (refreshMarkers) {
             this.viewPoi(listTable.getSelCategory());
             listTable.renderList();
@@ -1568,16 +1627,15 @@ class CMapMaker extends IndoorControl {
     }
 
     clearDatail() {
-        const visited = document.getElementById("visited")
-        const favorite = document.getElementById("favorite")
-        const memo = document.getElementById("visited-memo")
+        if (this.playbackInDetail) this.playback();
         const mmap = document.getElementById("mini-map")
         const menu = document.getElementById("btnMenu")
         const detailMenu = document.getElementById("detailMenu")
-        if (Conf.etc.localSave !== "" && visited !== null) {    // 訪問機能が有効＆訪問済みチェックの場合
+        if (Conf.etc.localSave && detailMenu.querySelector("#visited, #favorite, #visited-memo")) {
             this.savePoiStatus()
             cMapMaker.eventMoveMap()                            // アイコン表示を更新
         }
+        winCont.clearPoiStatusMarker?.();
         mmap.classList.add("d-none")
         detailMenu.classList.add("d-none")
         winCont.setDetailHeaderMode(false)
@@ -1619,7 +1677,17 @@ class CMapMaker extends IndoorControl {
 
     async shareURL(actid) { // URL共有機能
         const url = new URL(Conf.etc.publicUrl || location.origin + location.pathname);
-        url.search = location.search + (actid == undefined ? "" : "." + actid);
+        url.search = location.search;
+        if (actid !== undefined && Conf.activity?.chronology) {
+            if (this.openOSMid) {
+                const params = location.search.slice(1).split("&").slice(1);
+                url.search = [`${this.openOSMid}.${actid}`, ...params].join("&");
+            } else {
+                url.searchParams.set("activity", actid);
+            }
+        } else if (actid !== undefined) {
+            url.search += "." + actid;
+        }
         url.hash = location.hash;
         try {
             await navigator.clipboard.writeText(url.href);
@@ -1631,37 +1699,187 @@ class CMapMaker extends IndoorControl {
         }
     }
 
-    playback() {		// 指定したリストを連続再生()
-        const view_control = (list, idx) => {
-            if (list.length >= (idx + 1)) {
-                listTable.select(list[idx][0]);
-                poiCont.select(list[idx][0], false);
-                if (this.status == "playback") {
-                    setTimeout(view_control, speed_calc(), list, idx + 1);
-                };
-            } else {
-                listTable.disabled(false);
-                listTable.heightSet(listTable.height + "px");	// mode end
-                this.status = "normal";							// mode stop
-                icon_change("play");
+    initPlaybackControls() {
+        const pane = document.getElementById("listArea");
+        const accordion = document.getElementById("listAccordion");
+        const slider = document.getElementById("list_position");
+        const speedButton = document.getElementById("list_playback_speed");
+        if (!pane || !accordion || !slider || !speedButton) return;
+        let lastScrollTop = 0;
+        const scrollRange = () => Math.max(0, pane.scrollHeight - pane.clientHeight);
+        const scrollToSlider = (value = Number(slider.value)) => {
+            pane.scrollTo({ top: value / Number(slider.max) * scrollRange(), behavior: "instant" });
+        };
+        const syncSlider = () => {
+            if (slider.closest("#detailMenu") || !accordion.classList.contains("show") || pane.clientHeight === 0) return;
+            const range = scrollRange();
+            lastScrollTop = pane.scrollTop;
+            slider.disabled = range === 0 || !listTable.getDisplayList().length;
+            list_playback.parentElement.disabled = !listTable.getDisplayList().length;
+            slider.value = range ? Math.round(lastScrollTop / range * Number(slider.max)) : 0;
+        };
+        accordion.addEventListener("shown.bs.collapse", () => {
+            pane.scrollTo({ top: lastScrollTop, behavior: "instant" });
+            syncSlider();
+        });
+        pane.addEventListener("scroll", syncSlider, { passive: true });
+        new ResizeObserver(syncSlider).observe(pane);
+        new MutationObserver(syncSlider).observe(pane, {
+            childList: true, attributes: true, attributeFilter: ["aria-busy"]
+        });
+
+        slider.addEventListener("input", () => {
+            if (slider.closest("#detailMenu")) return;
+            scrollToSlider();
+            if (this.status === "playback") {
+                this.playbackRows = listTable.getDisplayList();
+                this.playbackIndex = this.getPlaybackStartIndex();
+                this.schedulePlaybackStep();
             }
+        });
+        slider.addEventListener("change", () => {
+            if (slider.closest("#detailMenu")) {
+                const index = Math.round(Number(slider.value) / Number(slider.max) * (this.detailPlaybackHeadings.length - 1));
+                this.showDetailPlaybackEntry(index);
+                if (this.playbackInDetail) {
+                    this.playbackIndex = index + 1;
+                    this.schedulePlaybackStep();
+                }
+                return;
+            }
+            if (this.status === "playback") {
+                this.schedulePlaybackStep(0);
+            } else if (this.status === "normal") {
+                const row = listTable.getDisplayList()[this.getPlaybackStartIndex()];
+                if (row) this.showPlaybackEntry(row[0]);
+            }
+        });
+        speedButton.addEventListener("click", () => {
+            const next = (PLAYBACK_SPEEDS.indexOf(this.playbackSpeed) + 1) % PLAYBACK_SPEEDS.length;
+            this.playbackSpeed = PLAYBACK_SPEEDS[next];
+            speedButton.textContent = `×${this.playbackSpeed}`;
+            speedButton.setAttribute("aria-label", `再生速度 ${speedButton.textContent}`);
+            if (this.playbackRows) this.schedulePlaybackStep();
+        });
+    }
+
+    setDetailPlaybackEntries(entries, openid) {
+        this.detailPlaybackHeadings = entries
+            .map(entry => document.getElementById(entry.id.replace("/", "")))
+            .filter(Boolean);
+        const selectedId = openid?.replace("/", "");
+        this.detailPlaybackIndex = Math.max(0, this.detailPlaybackHeadings.findIndex(heading => heading.id === selectedId));
+        const slider = document.getElementById("list_position");
+        const lastIndex = this.detailPlaybackHeadings.length - 1;
+        slider.disabled = lastIndex < 1;
+        list_playback.parentElement.disabled = lastIndex < 0;
+        slider.value = lastIndex > 0 ? Math.round(this.detailPlaybackIndex / lastIndex * Number(slider.max)) : 0;
+    }
+
+    showDetailPlaybackEntry(index) {
+        const heading = this.detailPlaybackHeadings[index];
+        if (!heading) return;
+        this.detailPlaybackHeadings[this.detailPlaybackIndex]?.removeAttribute("aria-current");
+        this.detailPlaybackIndex = index;
+        heading.setAttribute("aria-current", "true");
+        const slider = document.getElementById("list_position");
+        const lastIndex = this.detailPlaybackHeadings.length - 1;
+        slider.value = lastIndex > 0 ? Math.round(index / lastIndex * Number(slider.max)) : 0;
+        const pane = document.getElementById("detailArea");
+        const offset = heading.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+        pane.scrollBy({ top: offset, behavior });
+    }
+
+    getPlaybackStartIndex() {
+        const viewportIndex = listTable.getViewportStartIndex();
+        if (viewportIndex !== null) return viewportIndex;
+        const pane = document.getElementById("listArea");
+        const rows = document.querySelector("#listArea .list-group")?.children;
+        if (!rows?.length || pane.scrollTop < 1) return 0;
+        if (pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1) return rows.length - 1;
+
+        const viewportTop = pane.getBoundingClientRect().top;
+        let start = 0;
+        let end = rows.length - 1;
+        while (start < end) {
+            const middle = Math.floor((start + end) / 2);
+            if (rows[middle].getBoundingClientRect().bottom <= viewportTop + 1) start = middle + 1;
+            else end = middle;
         }
-        const icon_change = (mode) => { list_playback.className = 'fas fa-' + mode };
-        const speed_calc = () => { return ((parseInt(list_speed.value) / 100) * Conf.listTable.playback.timer) + 100 };
-        if (this.status !== "playback") {
-            listTable.disabled(true);
-            listTable.heightSet(listTable.height / 4 + "px");
-            mapLibre.setZoom(Conf.listTable.playback.zoomLevel);
-            this.changeMode("list");
-            this.status = "playback";
-            icon_change("stop");
-            setTimeout(view_control, speed_calc(), listTable.getDisplayList(), 0);
-        } else {
+        return start;
+    }
+
+    schedulePlaybackStep(delay = Conf.listTable.playback.timer / this.playbackSpeed) {
+        clearTimeout(this.playbackTimer);
+        this.playbackTimer = setTimeout(() => {
+            const row = this.playbackRows[this.playbackIndex];
+            if (!row) {
+                this.playback();
+                return;
+            }
+            if (this.playbackInDetail) this.showDetailPlaybackEntry(this.playbackIndex);
+            else this.showPlaybackEntry(row[0]);
+            this.playbackIndex++;
+            this.schedulePlaybackStep();
+        }, delay);
+    }
+
+    clearPlaybackEntry() {
+        listTable.clearPlaybackEntry();
+        mapLibre.setPlaybackMarker(null);
+    }
+
+    showPlaybackEntry(id) {
+        const activity = poiCont.get_actid(id);
+        const poi = poiCont.get_osmid(activity?.osmid ?? id);
+        const coordinates = poi?.lnglat;
+        const lines = (Conf.activity?.chronology ? [["agency", "libc_agency"], ["area", "libc_area"]] : [])
+            .filter(([field]) => String(activity?.[field] ?? "").trim())
+            .map(([field, label]) => `${glot.get(label)}　${activity[field]}`);
+        if (!coordinates && Conf.activity?.chronology) lines.push(glot.get("chronologyNoLocation"));
+        const summary = Conf.activity?.chronology ? document.getElementById("timelinePlaybackSummary") : null;
+        listTable.showPlaybackEntry(id, lines, summary);
+        if (!coordinates) {
+            mapLibre.setPlaybackMarker(null);
+            return;
+        }
+        mapLibre.setPlaybackMarker(coordinates, poiCont.getIcon(poi.geojson.properties));
+        const interval = Conf.listTable.playback.timer / this.playbackSpeed;
+        if (Conf.activity?.chronology) mapLibre.panToPlaybackEntry(coordinates, interval);
+        else mapLibre.panTo(coordinates, Math.min(400, interval / 2));
+    }
+
+    playback() {
+        if (!Conf.listTable?.playback?.view) return;
+        const button = document.getElementById("list_playback")?.parentElement;
+        if (!button || !document.getElementById("list_position")) return;
+        if (this.playbackRows) {
+            const wasInDetail = this.playbackInDetail;
+            clearTimeout(this.playbackTimer);
+            this.playbackRows = null;
+            this.playbackInDetail = false;
             listTable.disabled(false);
-            listTable.heightSet(listTable.height + "px");		// mode end
-            this.status = "normal";								// mode stop
-            icon_change("play");
+            if (!Conf.activity?.chronology) this.clearPlaybackEntry();
+            this.status = "normal";
+            list_playback.className = "fas fa-play";
+            button.setAttribute("aria-label", "年表を再生");
+            if (!wasInDetail) this.eventMoveMap();
+            return;
         }
+
+        const inDetail = Boolean(button.closest("#detailMenu"));
+        const rows = inDetail ? this.detailPlaybackHeadings : listTable.getDisplayList();
+        if (!rows.length || this.status !== "normal") return;
+        this.playbackInDetail = inDetail;
+        this.playbackRows = rows;
+        this.playbackIndex = inDetail ? this.detailPlaybackIndex : this.getPlaybackStartIndex();
+        listTable.disabled(true);
+        if (!inDetail) this.changeMode("list");
+        this.status = "playback";
+        list_playback.className = "fas fa-stop";
+        button.setAttribute("aria-label", "年表を停止");
+        this.schedulePlaybackStep(0);
     }
 
     download() {
@@ -1719,6 +1937,10 @@ class CMapMaker extends IndoorControl {
 
     // Keep only the latest position, and wait for a short quiet period.
     eventMoveMap() {
+        if (this.status === "playback" && Conf.activity?.chronology && !this.playbackInDetail) {
+            this.viewPoi(listTable.getSelCategory());
+            return;
+        }
         if (this.status !== "normal") return;
         this.lastMapMoveEnd = Date.now();
         this.moveMapPending = true;
@@ -1764,6 +1986,15 @@ class CMapMaker extends IndoorControl {
             this.makeImages(false);                             // イメージリストを非表示
             this.viewIndoor();
             this.viewPoi(listTable.getSelCategory());
+            return;
+        }
+        if (Conf.activity?.chronology && (!this.usesActivityBbox() || this.lastActivityBbox === "all")
+            && listTable.canKeepListOnMapMove()) {
+            if (Conf.changes?.ticker?.use === true) this.showChangeTicker();
+            if (Conf.thumbnail.use) this.makeImages(true);
+            this.viewArea();
+            this.viewPoi(listTable.getSelCategory());
+            feature3d.sync();
             return;
         }
         this.updateView()

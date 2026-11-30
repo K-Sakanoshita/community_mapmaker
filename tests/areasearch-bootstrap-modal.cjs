@@ -7,7 +7,7 @@ const base = fs.readFileSync("baselist.html", "utf8");
 const app = fs.readFileSync("cmapmaker.js", "utf8");
 assert.doesNotMatch(base, /id="poiFilterButton"/);
 assert.match(app, /getElementById\("main_menu"\)\.insertAdjacentHTML\("afterbegin", `[\s\S]*?id="poiFilterButton"[\s\S]*?aria-controls="poiFilterModal"/);
-assert.match(app, /Conf\.areaSearch\.use === true \|\| Conf\.etc\.localSave/);
+assert.match(app, /Conf\.areaSearch\.use === true \|\| \(Conf\.etc\.localSave\s*&& \(Conf\.etc\.showVisited !== false \|\| Conf\.etc\.showFavorite !== false\)\)/);
 assert.doesNotMatch(base, /id="filter_menu"|id="sub_menu"/);
 assert.match(html, /id="poiFilterVisited"/);
 assert.equal((html.match(/id="listDisplayMode"/g) || []).length, 1, "generic display modes remain available");
@@ -36,12 +36,13 @@ const modal = {
     hide: () => { hideCount += 1; }
 };
 const elements = new Map();
-const element = () => ({ hidden: false, textContent: "" });
+const element = () => ({ hidden: false, textContent: "", closest: () => null });
 ["poiFilterModal", "poiFilterSearchContent", "poiFilterResearchContent", "poiFilterRatingContent", "poiFilterTitle",
     "poiFilterZoomNotice", "poiFilterActions", "poiFilterPersonal", "poiFilterFavoriteOnly"].forEach(id => elements.set(id, element()));
 
 const context = {
     console,
+    clearTimeout,
     Conf: { areaSearch: { use: true }, google: {}, etc: { localSave: "test" } },
     document: { getElementById: id => elements.get(id) ?? null, querySelectorAll: () => [] },
     bootstrap: { Modal: { getOrCreateInstance: () => modal } },
@@ -124,4 +125,18 @@ assert.strictEqual(generic.attributeLabel("quiet"), "Quiet");
 assert.strictEqual(generic.presetLabel("temple"), "Find shrines");
 assert.deepStrictEqual(JSON.parse(JSON.stringify(generic.presetCriteria("temple"))),
     { scoreMin: 4, attributes: [], matchMode: "and" });
+context.Conf.areaSearch.use = false;
+const previewCount = element();
+elements.set("poiFilterPreviewCount", previewCount);
+context.poiCont = {
+    getPois: () => ({
+        geojson: ["node/1", "node/1", "node/2", "node/3"].map(id => ({ id })),
+        targets: [["visible"], ["visible"], ["hidden"], ["hidden"]]
+    }),
+    isPoiListVisible: targets => targets.includes("visible"),
+    getActlistByOsmid: id => id === "node/2" ? [{}] : []
+};
+generic.updatePreviewCount().then(() => {
+    assert.strictEqual(previewCount.textContent, "読み込み済みの施設：2件");
+}).catch(error => { console.error(error); process.exitCode = 1; });
 console.log("PASS: area search uses Bootstrap modal markup and show/hide API");

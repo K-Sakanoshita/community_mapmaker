@@ -59,6 +59,7 @@ assert.equal(searched.length, count);
 console.log('PASS: keyword search restores minimized lists and preserves normal/maximized sizes');
 
 // Date buttons switch to events, filter immediately, and expand the list while retaining the map.
+context.winCont.getSidebarDefaultHeightRatio = () => 0.5;
 context.winCont.setSidebar = (mode, ratio) => resized.push([mode, ratio]);
 context.Conf.eventDateFilter = { use: true, category: 'イベント' };
 context.list_category = { value: 'アート展示' };
@@ -86,7 +87,7 @@ for (const size of [1, 2, 3]) {
     assert.equal(context.searchList.eventDate, '');
     assert.equal(context.list_category.value, '', 'all offerings restores automatic category');
     assert.equal(context.list_keyword.value, '');
-    assert.deepEqual(resized, [['list', 0.35]], 'all offerings restores standard list height');
+    assert.deepEqual(resized, [['list', 0.5]], 'all offerings restores configured list height');
 }
 context.Conf.eventDateFilter.use = false;
 resized.length = 0;

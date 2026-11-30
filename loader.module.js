@@ -176,24 +176,26 @@ window.hideStartupStatus = hideStartupStatus;
 
     // Google Analytics は本体初期化を待たせない。
     // gtag.js の URL は ?id=G-XXXX が正しい。
-    if (gId) {
+    const configureAnalytics = config => {
+        const measurementId = String(config?.google?.Analytics ?? "").trim() || String(gId ?? "").trim();
+        if (!measurementId) return;
         window.dataLayer = window.dataLayer || [];
         window.gtag = window.gtag || function () {
             window.dataLayer.push(arguments);
         };
 
         window.gtag("js", new Date());
-        window.gtag("config", gId);
+        window.gtag("config", measurementId);
 
-        loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gId)}`, {
+        loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`, {
             ordered: false
         }).catch(err => {
             console.warn(err);
         });
-    }
+    };
 
     setStartupStatus(window.startupText("settings"));
-    cMapMaker.init();
+    cMapMaker.init(configureAnalytics);
 })().catch((error) => {
     console.error("Application loader failed", error);
     setStartupStatus(window.startupText("failed"), true);

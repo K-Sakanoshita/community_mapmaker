@@ -2150,3 +2150,162 @@ img.slide { flex: 0 0 auto; }
     object-fit: contain;
     flex: none;
 }
+
+
+/* Keep the list header above the scrollable rows. */
+#btmHeader:has(> #detailMenu.d-none):has(#listAccordion.show #list_playback_control:not(.d-none)),
+#btmHeader:has(> #detailMenu.d-none):has(#listAccordion.show .virtual-list-rows),
+#btmHeader:has(> #detailMenu:not(.d-none) > #list_playback_control:not(.d-none)) {
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+}
+
+#btmHeader:has(> #detailMenu.d-none):has(#listAccordion.show #list_playback_control:not(.d-none)) > .footerSpace,
+#btmHeader:has(> #detailMenu.d-none):has(#listAccordion.show .virtual-list-rows) > .footerSpace {
+    display: none;
+}
+
+#btmHeader:has(> #detailMenu.d-none) #listPanel:has(#listAccordion.show #list_playback_control:not(.d-none)),
+#btmHeader:has(> #detailMenu.d-none) #listAccordion.show:has(#list_playback_control:not(.d-none)),
+#btmHeader:has(> #detailMenu.d-none) #listAccordion.show > .accordion-body:has(#list_playback_control:not(.d-none)),
+#btmHeader:has(> #detailMenu.d-none) > .accordion-item:has(> #listAccordion.show .virtual-list-rows),
+#btmHeader:has(> #detailMenu.d-none) #listAccordion.show:has(.virtual-list-rows),
+#btmHeader:has(> #detailMenu.d-none) #listAccordion.show > .accordion-body:has(.virtual-list-rows),
+#detailMenu:not(.d-none):has(> #list_playback_control:not(.d-none)) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#btmHeader:has(> #detailMenu.d-none) #list_playback_control:not(.d-none) ~ #listArea,
+#btmHeader:has(> #detailMenu.d-none) #listAccordion.show #listArea:has(> .virtual-list-rows),
+#detailMenu > #list_playback_control:not(.d-none) + #detailArea {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+#list_playback_control,
+#btmHeader:has(> #detailMenu.d-none) .accordion-item:has(> #listAccordion.show .virtual-list-rows) > #listHeader,
+#listPanel:has(#list_playback_control:not(.d-none)) > #listHeader,
+#detailMenu:has(> #list_playback_control:not(.d-none)) > #detailHeader {
+    flex-shrink: 0;
+}
+
+#list_position { min-width: 0; }
+#list_playback_speed { min-width: 3.75rem; font-variant-numeric: tabular-nums; }
+
+#listArea .list-group-item[aria-current="true"],
+#detailArea h5[aria-current="true"] {
+    background-color: #fff0c5;
+    box-shadow: inset 4px 0 #a95100;
+}
+
+.timeline-entry-details {
+    margin: .4rem 0 0 36px;
+    font-size: .8rem;
+    overflow-wrap: anywhere;
+}
+
+.timeline-map-marker {
+    z-index: 3;
+    width: 52px;
+    height: 52px;
+    padding: 8px;
+    border: 4px solid #ffb000;
+    border-radius: 50%;
+    background: #fff3cc;
+    box-shadow: 0 0 0 2px #352300, 0 2px 8px #0009;
+    pointer-events: none;
+}
+
+#listArea:has(> .virtual-list-rows) {
+    overflow-anchor: none;
+}
+
+#listArea .virtual-list-rows > .list-group-item {
+    border-top-width: 0;
+    border-bottom-width: 1px;
+}
+
+#timelinePlaybackSummary {
+    flex: 0 0 auto;
+    block-size: 2.65rem;
+    overflow: auto;
+    contain: strict;
+}
+
+#timelinePlaybackSummary .timeline-entry-details {
+    margin: 0;
+    padding: .15rem .5rem;
+}
+
+.facility-activity-list {
+    display: grid;
+    gap: .35rem;
+}
+
+.facility-activity-preview {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: .4rem;
+    border: 1px solid #dee2e6;
+    border-radius: .375rem;
+}
+
+.facility-activity-preview-main {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: .25rem;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+}
+
+.facility-activity-preview-media {
+    order: -1;
+    flex: 0 0 4rem;
+    min-width: 0;
+}
+
+.facility-activity-preview-image {
+    width: 100%;
+    height: 3rem;
+    object-fit: cover;
+    border-radius: .25rem;
+}
+
+.facility-activity-preview-credit,
+.facility-activity-preview-text > * {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.facility-activity-preview-date,
+.facility-activity-preview-summary {
+    font-size: .85em;
+    color: #495057;
+}
+
+.map-poi-status-controls {
+    display: flex;
+    gap: .25rem;
+    padding: .25rem;
+    border-radius: .375rem;
+    background: #fff;
+    box-shadow: 0 .125rem .375rem #0004;
+}
+
+.list-visited-count {
+    flex-shrink: 0;
+    font-size: .72em;
+    font-weight: normal;
+    white-space: nowrap;
+}
+
+#bottom-pane.sidebar-minimized #listVisitedCount { display: none; }

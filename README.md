@@ -22,7 +22,7 @@ python3 -m http.server 8000
 * [data/category-ja.jsonc](data/category-ja.jsonc) / [data/category-en.jsonc](data/category-en.jsonc): カテゴリ名
 * [data/marker.jsonc](data/marker.jsonc): OSMタグとマーカー画像の対応
 * [data/glot-custom.jsonc](data/glot-custom.jsonc): サイト固有の表示文言
-* [manifest.json](manifest.json): 読み込むファイルとAnalytics ID
+* [manifest.json](manifest.json): 読み込むファイルと従来のAnalytics ID
 
 サイト名や初期位置、表示対象を自分の用途に合わせて変更してください。外部データや投稿機能を利用する場合は、接続先も設定します。マーカー画像は `icon/` に配置し、見た目は `user.css` で調整できます。
 
@@ -38,6 +38,20 @@ Google Spreadsheetを利用する場合は `config-user.jsonc` の `google`、�
 * [バックエンドで生成する縮小画像](docs/backend-thumbnails.md): `thumbnail.backend`
 
 `etc.editModeSwitch` でメニューからの閲覧・編集切り替えを許可できます。編集対象は `poiView.editZoom` で指定します。`etc.showPersonalMemo` は個人メモ欄の表示設定で、共通版では従来どおり表示します。メニュー項目の `children` に配列を指定するとサブメニューになります。
+
+縦並びの画面では、`sideBar.defaultHeightRatio` で通常の一覧の高さを指定できます。既定値は `0.35`（画面の35%）です。
+
+`listTable.playback.view` を有効にすると、一覧上部に再生位置のスライダーと速度ボタンを表示します。スライダーと一覧のスクロールは連動し、選んだ位置から、地図のズームを保ったまま再生できます。投稿がある施設の詳細では、その施設の記録を再生できます。
+
+通常の一覧では、絞り込み後の表示対象が400件を超えると、スクロール位置の周辺だけを描画します。追加設定は不要で、アプリ内のキーワード検索は全件を対象にします。
+
+施設の詳細には、投稿の画像・日付・概要からプレビューを表示します。`activity.showPreview` で切り替えられ、既定では年表以外で表示します。`etc.poiStatusOnMap` を有効にすると、詳細を開いた施設の訪問済み・お気に入りボタンを地図上にも表示します。訪問記録を有効にした場合、一覧の見出しに訪問済み施設の件数を表示します。
+
+Google Analyticsの測定IDは `data/config-user.jsonc` の `google.Analytics` に指定します。空欄の場合は `manifest.json` の `gId` を使用します。
+
+図書館年表のデータを使う場合は `activity.chronology` を有効にし、`list.columns.actFields` に `chronologyDate` を指定します。年表の再生中は機関・地域などを一覧上部に表示します。`listTable.includeUnmapped` を有効にすると、位置が登録されていない年表の項目も一覧から開けます。
+
+`etc.showVisited` と `etc.showFavorite` で、訪問済みとお気に入りの表示・絞り込みを個別に無効にできます。`map.minZoom` と `map.centerBounds` で、最小ズームと地図の中心が移動できる範囲を指定できます。固定のコールバックで応答する旧 Apps Script を使う場合は `activity.responseWrapper` にその関数名を指定します。
 
 ## バックエンド
 

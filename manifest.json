@@ -23,6 +23,7 @@
                 "./lib/poilib.js",
                 "./lib/mapfeature3d.js",
                 "./lib/playgroundmodels3d.js",
+                "./lib/listviewport.js",
                 "./lib/listtable.js",
                 "./lib/listactionlib.js",
                 "./lib/areafeaturelinker.js",

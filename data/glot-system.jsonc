@@ -1,4 +1,11 @@
 {
+    "listVisitedCount": { "ja": "訪問済み {visited} / {total}件", "en": "Visited {visited} of {total}" },
+    "placeFilter_loadedFacilities": { "ja": "読み込み済みの施設：{count}件", "en": "Loaded places: {count}" },
+    "libc_agency": {"ja": "機関", "en": "Agency"},
+    "libc_area": {"ja": "地域", "en": "Area"},
+    "chronologyPlaybackSummary": {"ja": "年表の補足情報", "en": "Chronology entry details"},
+    "chronologyNoLocation": {"ja": "この項目には地図上の位置が登録されていません。", "en": "This entry has no location on the map."},
+    "chronologyLoadFailed": {"ja": "年表データを取得できませんでした。時間をおいてページを再読み込みしてください。", "en": "Could not load the chronology. Please reload the page later."},
     "clearKeyword": { "ja": "検索をクリア", "en": "Clear search" },
     "map_documents_title": {"ja":"パンフレット", "en":"Brochure"},
     "map_documents_map": {"ja":"会場マップ", "en":"Venue map"},

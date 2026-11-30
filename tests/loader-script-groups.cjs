@@ -5,7 +5,7 @@ const source = fs.readFileSync(require.resolve('../loader.module.js'), 'utf8')
     .replace('import.meta.url', '"https://example.test/loader.module.js?ver=test"');
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
-async function boot(manifest) {
+async function boot(manifest, config) {
     const nodes = [], errors = [];
     let initialized = 0;
     const context = vm.createContext({
@@ -24,7 +24,7 @@ async function boot(manifest) {
             createElement: tag => ({ tag, remove() { this.removed = true; } }),
             head: { appendChild: node => nodes.push(node) }
         },
-        cMapMaker: { init() { initialized++; } }
+        cMapMaker: { init(onConfigReady) { initialized++; onConfigReady(config); } }
     });
     context.window = context;
     context.startupText = key => key;
@@ -83,6 +83,13 @@ async function boot(manifest) {
     legacy.nodes[1].onload();
     await flush();
     assert.equal(legacy.initialized(), 1);
+
+    const customAnalytics = await boot({ gId: 'G-LEGACY' }, { google: { Analytics: ' G-CUSTOM ' } });
+    assert.deepEqual(customAnalytics.nodes.map(node => new URL(node.src).searchParams.get('id')), ['G-CUSTOM']);
+    const legacyAnalytics = await boot({ gId: 'G-LEGACY' }, { google: { Analytics: '' } });
+    assert.deepEqual(legacyAnalytics.nodes.map(node => new URL(node.src).searchParams.get('id')), ['G-LEGACY']);
+    const disabledAnalytics = await boot({ gId: null }, {});
+    assert.equal(disabledAnalytics.nodes.length, 0);
 
     const failed = await boot({ scriptGroups: [
         { parallel: false, scripts: ['broken.js', 'peer.js'] },

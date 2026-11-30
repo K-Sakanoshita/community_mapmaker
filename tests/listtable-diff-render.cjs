@@ -115,3 +115,46 @@ assert.equal(batches.size, 0, 'small changes reuse cached rows synchronously');
 assert.equal(listArea.children[0].children[1099], finishedRows[1099]);
 assert.notEqual(listArea.children[0].children[1100], finishedRows[1100]);
 console.log('PASS: large lists yield between batches, preserve all rows, cancel stale renders and respect scrolling');
+
+// The viewport applies to the displayed result count, independently of
+// playback and of whether the list decorations support caching.
+let virtualIds;
+context.ListViewport = class {
+    constructor(pane, group, ids, mount) {
+        virtualIds = ids;
+        mount(0);
+    }
+    destroy() { virtualIds = undefined; }
+};
+context.Conf.activity = { chronology: false };
+context.Conf.listTable.playback = { view: false };
+context.Conf.discovery.use = true;
+table.renderList();
+assert.equal(virtualIds.length, 1200, 'large ordinary lists use the viewport with playback off');
+assert.equal(listArea.children[0].children.length, 1, 'decorated rows mount on demand');
+assert.equal(table.getDisplayList().length, 1200, 'partial rendering preserves all logical rows');
+context.list_keyword.value = 'New place 1199';
+table.makeList(false); table.renderList();
+assert.equal(virtualIds, undefined, 'keyword results use their filtered row count');
+assert.equal(listArea.children[0].children[0].dataset.id, 'node/new-1199', 'search includes unmounted rows');
+context.list_keyword.value = '';
+rows = rows.slice(0, 400);
+context.poiCont.revision++;
+table.makeList(false); table.renderList();
+assert.equal(virtualIds, undefined, '400 rows render in full');
+assert.equal(listArea.children[0].children.length, 400);
+console.log('PASS: ordinary list virtualization is independent of playback, decorators and keyword matching');
+
+const visitSummary = { hidden: true };
+context.document.getElementById = id => ({ listArea, listVisitedCount: visitSummary })[id] ?? null;
+context.Conf.etc.localSave = 'visit-test';
+context.poiStatusCont.getStatusId = id => id.startsWith('event/') ? 'node/1' : id;
+statuses.set('node/1', { visited: true });
+rows = ['node/1', 'event/10', 'node/2'].map((id, index) => [id, ...rows[index].slice(1)]);
+context.glot.get = key => key === 'listVisitedCount' ? '{visited} of {total}' : key;
+context.poiCont.revision++;
+table.makeList(false); table.renderList();
+assert.equal(visitSummary.textContent, '1 of 2', 'multiple posts at the same facility count once');
+context.Conf.etc.showVisited = false;
+table.renderList();
+assert.equal(visitSummary.hidden, true, 'visited count follows the visited status setting');

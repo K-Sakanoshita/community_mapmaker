@@ -158,7 +158,8 @@
     },
     "sideBar": {
         "everyView": true,
-        "initView": "view"
+        "initView": "view",
+        "defaultHeightRatio": 0.35
     },
     "listTable": {
         "nameFallback": "category",
@@ -166,9 +167,9 @@
         "category": "tags",
         "target": "tags",
         "allActs": false,
+        "includeUnmapped": false,
         "playback": {
             "view": false,
-            "zoomLevel": 15,
             "timer": 4000
         },
         "download": false,
@@ -413,7 +414,10 @@
     },
     "etc": {
         "relativePath": "", // 旧Google Spreadsheetの画像ファイル名を解決する基準パス
+        "showVisited": true,
+        "showFavorite": true,
         "showPersonalMemo": true,
+        "poiStatusOnMap": false,
         "editModeSwitch": false,
         "localSave": "",
         "reverseIcon": false,
@@ -479,6 +483,7 @@
         "url": "",
         "authMode": "legacy",
         "targetName": "activity",
+        "chronology": false,
         "local": {
             "use": false,
             "hosts": [

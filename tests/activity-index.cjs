@@ -49,3 +49,13 @@ assert(reads < rows.length * 15, `lookups must remain linear, observed ${reads} 
 poi.setActdata([]);
 assert.equal(poi.get_actid('post/0'), undefined);
 console.log('PASS: activity indexes preserve lookup semantics, invalidate on updates and avoid quadratic scans');
+
+context.Conf.activity = { chronology: true };
+const dated = { id: 'libc/1', yyyy: 2026, mm: 4, dd: 9, category: 7 };
+poi.setActdata([dated, { id: 'libc/2', yyyy: 2026, mm: 0, dd: 32 }, first, null]);
+assert.equal(poi.get_actid('libc/1').chronologyDate, '2026/04/09');
+assert.equal(poi.get_actid('libc/1').category, '7');
+assert.equal(poi.get_actid('libc/2').chronologyDate, '2026/--/--');
+assert.equal(poi.get_actid('post/1'), undefined);
+assert.equal(dated.chronologyDate, undefined, 'chronology normalization leaves input rows unchanged');
+console.log('PASS: chronology dates and categories normalize only for opted-in library records');

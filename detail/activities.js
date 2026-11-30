@@ -99,6 +99,9 @@ class Activities {
         };
         template.innerHTML = this.html;
         actlists.sort((a, b) => {
+            if (Conf.activity?.chronology) {
+                return a.chronologyDate.localeCompare(b.chronologyDate) || a.id.localeCompare(b.id);
+            }
             return a.updatetime < b.updatetime ? -1 : 1;
         }); // sort by update.
         result = modalActs.makeActivityList(actlists);
@@ -111,7 +114,7 @@ class Activities {
                 newmode = act.id.split("/")[0];
                 let form = Conf.activities[newmode].form;
                 head.innerHTML =
-                    act.title +
+                    this.activityTitle(act) +
                     ` <button type="button" class="btn btn-sm me-1 ps-1 pe-2 pt-0 pb-0" onclick="cMapMaker.shareURL('${act.id}')">
              <i class="fa-solid fa-clone text-secondary;"></i></button>`;
                 head.setAttribute("id", act.id.replace("/", ""));
@@ -132,12 +135,61 @@ class Activities {
         return result;
     }
 
+    activityTitle(activity) {
+        return Conf.activity?.chronology ? basic.htmlspecialchars(String(activity.title ?? "")) : activity.title;
+    }
+
+    makeActivityPreviewItem(activity) {
+        const escape = value => basic.htmlspecialchars(String(value ?? ""));
+        const headingId = activity.id.replace("/", "");
+        const image = PhotoMarkerController.firstImage([activity], null, Conf.activities);
+        let imageHtml = "";
+        if (image.startsWith("File:")) {
+            const imageId = `facility-preview-${headingId}`;
+            imageHtml = `<img id="${escape(imageId)}" class="facility-activity-preview-image" src="${escape(Conf.etc.loadingUrl)}" alt="">
+                <small id="${escape(imageId)}-copyright" class="facility-activity-preview-credit"></small>`;
+            requestAnimationFrame(() => {
+                const element = document.getElementById(imageId);
+                if (element) wikimedia.getWikiMediaImage(image, 120, element)
+                    .then(result => { if (!result) element.hidden = true; })
+                    .catch(() => { element.hidden = true; });
+            });
+        } else if (image) {
+            const thumbnail = ActivityThumbnails.forSource(activity, image);
+            const src = thumbnail === image ? image : Conf.etc.loadingUrl;
+            const thumbnailData = thumbnail === image ? ""
+                : ` data-thumbnail-url="${escape(thumbnail)}" data-original-src="${escape(image)}"`;
+            imageHtml = `<img class="facility-activity-preview-image" src="${escape(src)}"${thumbnailData} alt="" loading="lazy" onerror="this.hidden = true">`;
+        }
+        const dateConfig = Conf.eventDateFilter;
+        const dates = dateConfig?.activityDates?.[activity.id] ?? activity[dateConfig?.dateField ?? "event_dates"];
+        const date = String(activity.eventdate ?? "").trim() || (Array.isArray(dates)
+            ? dates.map(value => dateConfig?.dates?.find(item => item.value === value)?.label ?? value).join(" / ")
+            : String(dates ?? ""));
+        const memo = String(activity.memo ?? "").trim();
+        return `<div class="facility-activity-preview">
+            <button type="button" class="facility-activity-preview-main" data-activity-id="${escape(headingId)}" onclick="modalActs.moveTo(this.dataset.activityId)">
+                <span class="facility-activity-preview-text">
+                    <strong>${escape(activity.title)}</strong>
+                    ${date ? `<span class="facility-activity-preview-date">${escape(date)}</span>` : ""}
+                    ${memo ? `<span class="facility-activity-preview-summary">${escape(memo)}</span>` : ""}
+                </span>
+            </button>
+            ${imageHtml ? `<div class="facility-activity-preview-media">${imageHtml}</div>` : ""}
+        </div>`;
+    }
+
     // make activity list
     makeActivityList(actlists) {
+        const showPreview = Conf.activity?.showPreview ?? !Conf.activity?.chronology;
+        if (showPreview) {
+            const previews = actlists.filter(activity => activity.id).map(activity => this.makeActivityPreviewItem(activity));
+            return previews.length ? `<div class="facility-activity-list mb-2">${previews.join("")}</div>` : "";
+        }
         if (actlists.length > 1) {
             let html = "<div class='list-group mb-2'>";
             for (let act of actlists) {
-                html += `<a href="#" class="list-group-item list-group-item-action" onclick="modalActs.moveTo('${act.id.replace("/", "")}')">${act.title}</a>`;
+                html += `<a href="#" class="list-group-item list-group-item-action" onclick="modalActs.moveTo('${act.id.replace("/", "")}')">${this.activityTitle(act)}</a>`;
             }
             return html + "</div>";
         }
@@ -146,7 +198,7 @@ class Activities {
 
     // move linkto
     moveTo(id) {
-        document.getElementById(id).scrollIntoView({ behavior: "smooth" });
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     // edit activity

@@ -29,8 +29,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.min.css" />
-    <link rel="stylesheet" href="system.css?ver=20261118-02" />
-<script type="module" src="./loader.module.js?ver=20261118-02"></script>
+    <link rel="stylesheet" href="system.css?ver=20261130-01" />
+<script type="module" src="./loader.module.js?ver=20261130-01"></script>
 </head>
 
 <body>
@@ -103,6 +103,7 @@
                     <div id="listPanel" class="accordion-item">
                         <h2 class="d-flex align-items-center m-0 p-2" id="listHeader">
                             <span class="detailTitle ms-1" id="listTitle"></span>
+                            <span id="listVisitedCount" class="list-visited-count ms-2" aria-live="polite" hidden></span>
                             <span id="changesButtonDesktop" class="ms-2 flex-shrink-0"></span>
                             <span id="listWindowControls" class="sidebar-window-controls btn-group ms-auto"
                                 role="group" aria-label="リスト表示サイズ" data-glot-aria-label="sidebar_listSize">
@@ -134,16 +135,22 @@
                                     </div>
                                 </div>
                                 <p id="placePurposeNotice" class="place-purpose-notice" role="status" hidden></p>
-                                <!-- リスト -->
-                                <div class="col-12 p-0" id="listArea"></div>
-
                                 <!-- プレイバック操作 -->
-                                <div class="col-12 d-flex align-items-center" id="list_playback_control">
-                                    <button class="btn btn-light float-left border-secondary ms-2 me-2"
-                                        onclick="cMapMaker.playback(listTable.getFilterList());"><i id="list_playback"
-                                            class="fas fa-play"></i></button>
-                                    <input type="range" class="form-range me-2" id="list_speed" />
+                                <div class="col-12 d-none d-flex align-items-center gap-2 px-2 py-1" id="list_playback_control">
+                                    <input type="range" class="form-range flex-grow-1" id="list_position"
+                                        min="0" max="10000" value="0" aria-label="再生位置" aria-controls="listArea" disabled>
+                                    <button type="button" class="btn btn-light border-secondary flex-shrink-0"
+                                        aria-label="再生" onclick="cMapMaker.playback();">
+                                        <i id="list_playback" class="fas fa-play" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-light border-secondary flex-shrink-0"
+                                        id="list_playback_speed" aria-label="再生速度 ×1" title="再生速度">×1</button>
                                 </div>
+
+                                <!-- リスト -->
+                                <div id="timelinePlaybackSummary" role="region" tabindex="0" hidden
+                                    aria-label="年表の補足情報" data-glot-aria-label="chronologyPlaybackSummary"></div>
+                                <div class="col-12 p-0" id="listArea"></div>
 
                                 <!-- ダウンロード -->
                                 <div class="col-12 text-center" id="list_download">
@@ -192,7 +199,7 @@
             <div class="modal-body">
             <fieldset id="poiFilterPersonal" class="poi-filter-personal pb-3 border-bottom">
                 <legend class="fs-6 fw-semibold" glot-model="poiFilter_personal">自分の記録で絞り込む</legend>
-                <div class="poi-filter-options d-flex flex-wrap gap-3 mb-3">
+                <div id="poiFilterVisitOptions" class="poi-filter-options d-flex flex-wrap gap-3 mb-3">
                     <label class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="poiFilterVisitState" id="poiFilterVisitAny" value="off" checked><span glot-model="poiFilter_visitAny">すべて</span></label>
                     <label class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="poiFilterVisitState" id="poiFilterVisited" value="visited"><span glot-model="visited_filter_visited">訪問済み</span></label>
                     <label class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="poiFilterVisitState" id="poiFilterUnvisited" value="unvisited"><span glot-model="visited_filter_unvisited">未訪問</span></label>
